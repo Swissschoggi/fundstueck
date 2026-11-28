@@ -35,7 +35,12 @@
 
 .saved {
   color: var(--primary);
-  border-color: var(--border-hover);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border-hover));
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface-low));
+}
+
+.saved:hover {
+  color: var(--primary);
 }
 
 .idChip {

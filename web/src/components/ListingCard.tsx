@@ -81,8 +81,11 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
           <button
             type="button"
             className={`${styles.favBtn} ${favorited ? styles.favActive : ''}`}
-            aria-label={favorited ? 'Saved' : 'Save listing'}
-            onClick={async () => {
+            aria-label={favorited ? 'Remove from saved' : 'Save listing'}
+            aria-pressed={favorited}
+            title={favorited ? 'Remove from saved' : 'Save listing'}
+            onClick={async (e) => {
+              e.stopPropagation();
               await toggle(listing);
             }}
           >

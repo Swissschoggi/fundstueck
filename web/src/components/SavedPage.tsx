@@ -3,20 +3,14 @@ import type { NormalizedListing } from '../lib/types';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { ListingCard } from './ListingCard';
 import { ListingDetail } from './ListingDetail';
+import { ListingComparison } from './ListingComparison';
 import { Icon } from './Icon';
 import styles from './SavedPage.module.css';
 
-export function SavedPage({
-  imageSearchTemplate,
-  onAiSimilar,
-  sourceLabelFor,
-}: {
-  imageSearchTemplate?: string | null;
-  onAiSimilar?: (listing: NormalizedListing) => void;
-  sourceLabelFor?: (source: string) => string;
-}) {
+export function SavedPage({ imageSearchTemplate, onAiSimilar }: { imageSearchTemplate?: string | null; onAiSimilar?: (listing: NormalizedListing) => void }) {
   const { favorites } = useFavorites();
   const [detail, setDetail] = useState<NormalizedListing | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const items: NormalizedListing[] = favorites.map((r) => ({
     id: r.id,
@@ -33,19 +27,26 @@ export function SavedPage({
     fetchedAt: r.savedAt,
   }));
 
-  if (detail) {
+  // Keep an open detail page in sync with the saved list (e.g. if the item
+  // gets unsaved from inside the detail page's own Save button).
+  const activeDetail = detail ? items.find((l) => l.id === detail.id) ?? detail : null;
+
+  if (activeDetail) {
     return (
       <div className={styles.detailWrap}>
         <ListingDetail
-          listing={detail}
-          sourceLabelFor={sourceLabelFor ?? ((s) => s)}
-          backLabel="Back to saved"
-          onBack={() => {
-            setDetail(null);
-            window.scrollTo(0, 0);
-          }}
-          onOpenCompare={() => {}}
+          listing={activeDetail}
+          sourceLabelFor={(s) => s}
+          onBack={() => { setDetail(null); setCompareOpen(false); }}
+          onOpenCompare={() => setCompareOpen(true)}
         />
+        {compareOpen && (
+          <ListingComparison
+            listing={activeDetail}
+            sourceLabelFor={(s) => s}
+            onClose={() => setCompareOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -65,11 +66,11 @@ export function SavedPage({
           key={l.id}
           listing={l}
           view="grid"
-          sourceLabel={sourceLabelFor ? sourceLabelFor(l.source) : l.source}
+          sourceLabel={l.source}
           sourceMode="live"
           imageSearchTemplate={imageSearchTemplate}
           onAiSimilar={onAiSimilar}
-          onOpenDetails={setDetail}
+          onOpenDetails={(listing) => setDetail(listing)}
         />
       ))}
     </div>

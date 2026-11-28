@@ -66,6 +66,7 @@ export interface DealRecord {
   listing_id: string; source: string; title: string;
   old_price: number; new_price: number; currency: string;
   drop_pct: number; detected_at: string; listing_url?: string;
+  image_url?: string | null;
 }
 export interface ServerEvent { id: number; at: string; source: string; level: 'info' | 'ok' | 'error'; message: string }
 export interface MarketInfo { code: string; label: string; currency: string; locale: string; ebayMarketplaceId: string; sources: { total: number; enabled: number } }

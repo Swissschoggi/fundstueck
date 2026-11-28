@@ -20,6 +20,7 @@ interface DealRecord {
   drop_pct: number;
   detected_at: string;
   listing_url: string;
+  image_url: string | null;
 }
 
 interface DealStore {
@@ -106,6 +107,7 @@ async function recordPricesInner(listings: NormalizedListing[]): Promise<void> {
           drop_pct: Math.round(dropPct * 10) / 10,
           detected_at: now,
           listing_url: l.listingUrl,
+          image_url: l.imageUrl ?? null,
         });
       }
     }
