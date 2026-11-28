@@ -77,6 +77,15 @@ export const SearchControls = forwardRef<
     "Search 'Gravel Bike'…",
     "Search 'Vitra Chair'…",
     "Search 'iPhone 15'…",
+    "Search 'Leica M6'…",
+    "Search 'USM Haller'…",
+    "Search 'PlayStation 5'…",
+    "Search 'MacBook Pro'…",
+    "Search 'Nintendo Switch'…",
+    "Search 'Vintage Velo'…",
+    "Search 'Bauhaus Lampe'…",
+    "Search 'Designer Handtasche'…",
+    "Search 'Sofa zu verschenken'…",
   ];
   const activeFilters =
     (category ? 1 : 0) +

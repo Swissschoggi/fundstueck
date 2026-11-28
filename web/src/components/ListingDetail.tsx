@@ -75,11 +75,13 @@ export function ListingDetail({
   sourceLabelFor,
   onBack,
   onOpenCompare,
+  backLabel = 'Back to results',
 }: {
   listing: NormalizedListing;
   sourceLabelFor: (source: string) => string;
   onBack: () => void;
   onOpenCompare: () => void;
+  backLabel?: string;
 }) {
   const gallery = useMemo(
     () => (listing.images?.length ? listing.images : listing.imageUrl ? [listing.imageUrl] : []),
@@ -160,7 +162,7 @@ export function ListingDetail({
     <div className={styles.page}>
       <div className={styles.bar}>
         <button type="button" className={styles.back} onClick={onBack}>
-          <Icon name="arrow_back" size={16} /> Back to results
+          <Icon name="arrow_back" size={16} /> {backLabel}
         </button>
         <span className={styles.idChip}>ID: {listing.id}</span>
         {listing.publishedAt && <span className={styles.discovered}>Posted {timeAgo(listing.publishedAt)}</span>}

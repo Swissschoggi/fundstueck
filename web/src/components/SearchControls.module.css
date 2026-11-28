@@ -204,6 +204,19 @@
   display: flex;
 }
 
+/* The search head is sticky, so an expanded filter panel that is taller than
+   the viewport would otherwise pin its lower controls off-screen. Let the
+   panel scroll on its own on phones. */
+@media (max-width: 767px) {
+  .filterPanelOpen {
+    max-height: calc(100dvh - 220px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 4px;
+  }
+}
+
 @media (min-width: 768px) {
   .filterPanel {
     display: flex;
