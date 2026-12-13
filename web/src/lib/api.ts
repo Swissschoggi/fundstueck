@@ -245,6 +245,11 @@ export interface StoredFavorite {
   listingUrl: string;
   imageUrl: string | null;
   savedAt: string;
+  /** Last price observed by the background saved-item watcher. */
+  lastPrice?: number | null;
+  lastCurrency?: string | null;
+  lastCheckedAt?: string | null;
+  lastCheckError?: string | null;
 }
 
 export async function fetchFavorites(device: string): Promise<StoredFavorite[]> {

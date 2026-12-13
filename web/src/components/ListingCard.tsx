@@ -6,13 +6,19 @@ import { useFavorites } from '../contexts/FavoritesContext';
 import { ListingComparison } from './ListingComparison';
 import styles from './ListingCard.module.css';
 
-export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearchTemplate, onAiSimilar, aiBusy, sourceLabelFor, onOpenDetails }: {
+export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearchTemplate, onAiSimilar, aiBusy, sourceLabelFor, onOpenDetails, watch }: {
   listing: NormalizedListing; view: 'grid' | 'list'; sourceLabel: string; sourceMode: 'live' | 'sample';
   imageSearchTemplate?: string | null;
   onAiSimilar?: (listing: NormalizedListing) => void;
   aiBusy?: boolean;
   sourceLabelFor?: (source: string) => string;
   onOpenDetails?: (listing: NormalizedListing) => void;
+  watch?: {
+    savedPrice: number | null;
+    lastPrice?: number | null;
+    lastCurrency?: string | null;
+    lastCheckedAt?: string | null;
+  };
 }) {
   const [imgError, setImgError] = useState(false);
   const [similarOpen, setSimilarOpen] = useState(false);
@@ -51,6 +57,12 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
   }
   const freshnessLabel = listing.freshness === 'stale' ? 'Possibly outdated'
     : listing.freshness === 'aging' ? 'Older listing' : null;
+  const watchCurrency = watch?.lastCurrency ?? listing.currency;
+  const watchDrop =
+    watch && watch.savedPrice != null && watch.lastPrice != null && watch.lastPrice < watch.savedPrice
+      ? watch.savedPrice - watch.lastPrice
+      : null;
+  const watchTitle = watch?.lastCheckedAt ? `Price checked ${timeAgo(watch.lastCheckedAt)}` : undefined;
 
   return (
     <>
@@ -78,6 +90,12 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
               </button>
             )}
             {freshnessLabel && <span className={styles.freshnessBadge} title={listing.ageDays == null ? 'Publication date is old' : 'Published ' + listing.ageDays + ' days ago'}>{freshnessLabel}</span>}
+            {watchDrop != null && (
+              <span className={styles.watchDrop} title={watchTitle}>
+                <Icon name="trending_down" size={13} />
+                {formatChf(watchDrop, watchCurrency)} since saved
+              </span>
+            )}
           </div>
           <button
             type="button"

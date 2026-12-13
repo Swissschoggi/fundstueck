@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { NormalizedListing } from '../lib/types';
+import { timeAgo } from '../lib/format';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { ListingCard } from './ListingCard';
 import { ListingDetail } from './ListingDetail';
@@ -16,9 +17,20 @@ export function SavedPage({
   onAiSimilar?: (listing: NormalizedListing) => void;
   onNavigate?: (to: string) => void;
 }) {
-  const { favorites } = useFavorites();
+  const { favorites, refresh } = useFavorites();
   const [detail, setDetail] = useState<NormalizedListing | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  // The background watcher updates prices server-side; refresh when this page
+  // opens and when the tab becomes visible again.
+  useEffect(() => {
+    void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
 
   const items: NormalizedListing[] = favorites.map((r) => ({
     id: r.id,
@@ -26,14 +38,22 @@ export function SavedPage({
     sourceListingId: r.id,
     title: r.title ?? '',
     description: '',
-    price: r.price,
-    currency: r.currency ?? 'CHF',
+    price: r.lastPrice ?? r.price,
+    currency: r.lastCurrency ?? r.currency ?? 'CHF',
     location: null,
     imageUrl: r.imageUrl,
     listingUrl: r.listingUrl ?? '#',
     publishedAt: null,
     fetchedAt: r.savedAt,
+    originalPrice: r.price != null && r.lastPrice != null && r.lastPrice < r.price ? r.price : undefined,
   }));
+
+  const byId = new Map(favorites.map((f) => [f.id, f]));
+  const latestCheck = favorites.reduce<string | null>((latest, f) => {
+    if (!f.lastCheckedAt) return latest;
+    if (!latest) return f.lastCheckedAt;
+    return Date.parse(f.lastCheckedAt) > Date.parse(latest) ? f.lastCheckedAt : latest;
+  }, null);
 
   // Keep an open detail page in sync with the saved list (e.g. if the item
   // gets unsaved from inside the detail page's own Save button).
@@ -87,22 +107,32 @@ export function SavedPage({
           <h1 className={styles.title}>Saved items</h1>
           <p className={styles.sub}>
             {items.length} {items.length === 1 ? 'listing' : 'listings'} saved for later.
+            {latestCheck && <> · Prices checked {timeAgo(latestCheck)}</>}
           </p>
         </div>
       </header>
       <div className={styles.grid}>
-        {items.map((l) => (
-          <ListingCard
-            key={l.id}
-            listing={l}
-            view="grid"
-            sourceLabel={l.source}
-            sourceMode="live"
-            imageSearchTemplate={imageSearchTemplate}
-            onAiSimilar={onAiSimilar}
-            onOpenDetails={(listing) => setDetail(listing)}
-          />
-        ))}
+        {items.map((l) => {
+          const saved = byId.get(l.id);
+          return (
+            <ListingCard
+              key={l.id}
+              listing={l}
+              view="grid"
+              sourceLabel={l.source}
+              sourceMode="live"
+              imageSearchTemplate={imageSearchTemplate}
+              onAiSimilar={onAiSimilar}
+              onOpenDetails={(listing) => setDetail(listing)}
+              watch={saved ? {
+                savedPrice: saved.price,
+                lastPrice: saved.lastPrice,
+                lastCurrency: saved.lastCurrency,
+                lastCheckedAt: saved.lastCheckedAt,
+              } : undefined}
+            />
+          );
+        })}
       </div>
     </div>
   );

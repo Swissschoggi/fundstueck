@@ -113,9 +113,11 @@ function DealCard({ deal, onOpenDetails }: { deal: DealRecord; onOpenDetails: (l
 }
 
 export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => void }) {
+  const { savedIds } = useFavorites();
   const [deals, setDeals] = useState<DealRecord[]>([]);
   const [status, setStatus] = useState<Status>('loading');
   const [sort, setSort] = useState<SortMode>('biggest');
+  const [scope, setScope] = useState<'all' | 'saved'>('all');
   const [detail, setDetail] = useState<NormalizedListing | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -140,7 +142,10 @@ export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => voi
     load();
   }, [load]);
 
-  const sorted = useMemo(() => sortDeals(deals, sort), [deals, sort]);
+  const sorted = useMemo(() => {
+    const base = scope === 'saved' ? deals.filter((d) => savedIds.has(d.listing_id)) : deals;
+    return sortDeals(base, sort);
+  }, [deals, sort, scope, savedIds]);
 
   if (detail) {
     return (
@@ -170,8 +175,9 @@ export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => voi
           <div className={styles.headerText}>
             <h1 className={styles.title}>Deal Radar</h1>
             <p className={styles.sub}>
-              Price drops on listings your searches have seen before. These are asking-price changes
-              observed by Fundstück over time, not verified market value or sale prices.
+              Price drops on listings your searches have seen before, plus saved items that are
+              checked in the background. These are asking-price changes observed by Fundstück over
+              time, not verified market value or sale prices.
             </p>
           </div>
           <button
@@ -223,9 +229,29 @@ export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => voi
       {status === 'success' && deals.length > 0 && (
         <>
           <div className={styles.toolbar}>
-            <span className={styles.count}>
-              {deals.length} {deals.length === 1 ? 'price drop' : 'price drops'}
-            </span>
+            <div className={styles.toolbarLeft}>
+              <span className={styles.count}>
+                {sorted.length} {sorted.length === 1 ? 'price drop' : 'price drops'}
+              </span>
+              <div className={styles.scopeToggle} role="group" aria-label="Deal source">
+                <button
+                  type="button"
+                  className={`${styles.scopeBtn} ${scope === 'all' ? styles.scopeActive : ''}`}
+                  aria-pressed={scope === 'all'}
+                  onClick={() => setScope('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.scopeBtn} ${scope === 'saved' ? styles.scopeActive : ''}`}
+                  aria-pressed={scope === 'saved'}
+                  onClick={() => setScope('saved')}
+                >
+                  Saved
+                </button>
+              </div>
+            </div>
             <label className={styles.sortWrap}>
               <Icon name="sort" size={16} />
               <span className={styles.srOnly}>Sort deals</span>
@@ -240,11 +266,22 @@ export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => voi
               </select>
             </label>
           </div>
-          <div className={styles.list}>
-            {sorted.map((d) => (
-              <DealCard key={`${d.source}:${d.listing_id}`} deal={d} onOpenDetails={setDetail} />
-            ))}
-          </div>
+          {scope === 'saved' && sorted.length === 0 ? (
+            <div className={styles.empty}>
+              <Icon name="bookmark" size={32} />
+              <p>No price drops on saved items yet.</p>
+              <p className={styles.emptyHint}>
+                Saved listings are re-checked periodically. This view fills in once a watched item
+                turns up cheaper than the price you saved it at.
+              </p>
+            </div>
+          ) : (
+            <div className={styles.list}>
+              {sorted.map((d) => (
+                <DealCard key={`${d.source}:${d.listing_id}`} deal={d} onOpenDetails={setDetail} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

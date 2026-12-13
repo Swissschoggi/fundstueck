@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchFavorites, saveFavorite, deleteFavorite } from '../lib/api';
 import { getDeviceId } from '../lib/device';
 import { useAuth } from './AuthContext';
@@ -39,14 +39,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const savedIds = new Set(favorites.map((f) => f.id));
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const favs = await fetchFavorites(deviceId);
       setFavorites(favs);
     } catch {
-      setFavorites([]);
+      // Keep the current list on a transient network error.
     }
-  };
+  }, [deviceId]);
 
   // Reload whenever the signed-in account changes (login, logout, switch).
   // On sign-in the server has already merged this device's saved items into
@@ -54,7 +54,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authLoading) return;
     refresh();
-  }, [deviceId, user?.id, authLoading]);
+  }, [deviceId, user?.id, authLoading, refresh]);
 
   const isSaved = (id: string) => savedIds.has(id);
   const isPending = (id: string) => pendingIds.has(id);
@@ -62,7 +62,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const toggle = async (listing: SavableListing) => {
     if (pendingRef.current.has(listing.id)) return;
 
-    const wasSaved = favoritesRef.current.some((f) => f.id === listing.id);
+    const snapshot = favoritesRef.current;
+    const wasSaved = snapshot.some((f) => f.id === listing.id);
     pendingRef.current.add(listing.id);
     setPendingIds(new Set(pendingRef.current));
 
@@ -99,8 +100,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       }
       window.dispatchEvent(new CustomEvent('fundstueck:favorite', { detail: wasSaved ? -1 : 1 }));
     } catch (err) {
-      // Re-sync with the server rather than guessing which local copy is right.
-      await refresh();
+      // Undo only this listing's optimistic change, then reconcile if possible.
+      setFavorites((prev) => {
+        if (!wasSaved) return prev.filter((f) => f.id !== listing.id);
+        if (prev.some((f) => f.id === listing.id)) return prev;
+        const original = snapshot.find((f) => f.id === listing.id);
+        return original ? [original, ...prev] : prev;
+      });
+      void refresh();
       const message = err instanceof Error ? err.message : 'Could not update saved items.';
       window.dispatchEvent(new CustomEvent('fundstueck:favorite-error', { detail: message }));
     } finally {

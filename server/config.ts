@@ -78,6 +78,20 @@ export interface ServerConfig {
   enableSampleAdapter: boolean;
   /** How often the saved-search alert scheduler re-runs watchers. */
   alertsPollMs: number;
+  /**
+   * Background re-checking of saved listings. Saved items are re-fetched
+   * periodically so price drops show up in Deal Radar even when the listing
+   * no longer appears in a search.
+   */
+  savedWatch: {
+    enabled: boolean;
+    /** How often the saved-item scheduler wakes up. */
+    pollMs: number;
+    /** Don't re-check the same listing more often than this. */
+    minCheckAgeMs: number;
+    /** Maximum number of listings checked per scheduler tick. */
+    batchSize: number;
+  };
   scrapers: ScraperConfig;
 }
 
@@ -120,6 +134,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         ? env.ENABLE_SAMPLE_ADAPTER === 'true'
         : nodeEnv !== 'production',
     alertsPollMs: sanitizeAlertInterval(env.ALERTS_POLL_INTERVAL_MS),
+    savedWatch: {
+      enabled: env.SAVED_WATCH_ENABLED !== 'false',
+      pollMs: sanitizeSavedWatchInterval(env.SAVED_WATCH_INTERVAL_MS),
+      minCheckAgeMs: sanitizeSavedWatchMinAge(env.SAVED_WATCH_MIN_AGE_MS),
+      batchSize: sanitizeSavedWatchBatch(env.SAVED_WATCH_BATCH),
+    },
     scrapers: {
       userAgent: env.SCRAPER_USER_AGENT || DEFAULT_SCRAPER_UA,
       minIntervalMs: sanitizeInterval(env.SCRAPER_MIN_INTERVAL_MS),
@@ -152,4 +172,19 @@ function sanitizeInterval(raw: string | undefined): number {
 function sanitizeAlertInterval(raw: string | undefined): number {
   const n = Number(raw);
   return Number.isFinite(n) && n >= 30_000 ? n : 5 * 60_000;
+}
+
+function sanitizeSavedWatchInterval(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 60_000 ? n : 6 * 60 * 60_000;
+}
+
+function sanitizeSavedWatchMinAge(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 60_000 ? n : 60 * 60_000;
+}
+
+function sanitizeSavedWatchBatch(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), 200) : 25;
 }

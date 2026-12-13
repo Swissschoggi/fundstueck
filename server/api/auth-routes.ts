@@ -10,7 +10,8 @@ import {
   parseCookies,
   register,
 } from '../core/accounts.js';
-import { listFavorites, addFavorite, removeFavorite, migrateFavorites, purgeFavorites } from '../core/favorites.js';
+import { listFavorites, addFavorite, removeFavorite, migrateFavorites, purgeFavorites, favoriteToListing } from '../core/favorites.js';
+import { recordPrices } from '../core/deal-radar.js';
 import { getUserPrefs, migratePrefs, purgePrefs, setSourceEnabledForOwner } from '../core/user-prefs.js';
 import { migrateAlerts, purgeAlerts } from '../core/alerts.js';
 import type { StoredFavorite } from '../core/favorites.js';
@@ -247,21 +248,36 @@ export function mountAuthRoutes(router: Router, cfg: ServerConfig): void {
       res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Body must include device and listing.' } });
       return;
     }
+    const savedAt = new Date().toISOString();
+    const price = typeof listing.price === 'number' ? listing.price : null;
+    const currency = str(listing.currency) ?? 'CHF';
     const fav: StoredFavorite = {
       id: str(listing.id) ?? '',
       source: str(listing.source) ?? '',
       title: str(listing.title) ?? '',
-      price: typeof listing.price === 'number' ? listing.price : null,
-      currency: str(listing.currency) ?? 'CHF',
+      price,
+      currency,
       listingUrl: str(listing.listingUrl) ?? '',
       imageUrl: str(listing.imageUrl) ?? null,
-      savedAt: new Date().toISOString(),
+      savedAt,
+      lastPrice: price,
+      lastCurrency: price != null ? currency : null,
+      lastCheckedAt: price != null ? savedAt : null,
     };
     if (!fav.id || !fav.listingUrl) {
       res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Listing is missing id or listingUrl.' } });
       return;
     }
     await addFavorite(key, fav);
+    if (fav.price != null) {
+      // Seed Deal Radar history with the price at save time so the background
+      // watcher can report "cheaper since you saved it" on its first useful run.
+      try {
+        await recordPrices([favoriteToListing(fav, fav.price, fav.currency, savedAt)]);
+      } catch {
+        /* non-fatal: saving still succeeds even if Deal Radar state is unavailable */
+      }
+    }
     res.json({ ok: true });
   });
 

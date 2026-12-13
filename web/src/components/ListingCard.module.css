@@ -34,8 +34,10 @@
 .metaLeft {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  gap: 6px var(--space-sm);
   min-width: 0;
+  padding-right: var(--space-sm);
 }
 
 .sourceChip {
@@ -320,6 +322,20 @@
   border-radius: var(--r-full);
   padding: 2px 7px;
   font: var(--fs-label-sm);
+  white-space: nowrap;
+}
+
+.watchDrop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #34d399;
+  border: 1px solid color-mix(in srgb, #34d399 35%, var(--border-default));
+  background: color-mix(in srgb, #34d399 10%, transparent);
+  border-radius: var(--r-full);
+  padding: 2px 8px;
+  font: var(--fs-label-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 .duplicateLinks {

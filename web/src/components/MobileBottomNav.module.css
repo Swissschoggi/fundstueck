@@ -12,15 +12,14 @@
 @media (max-width: 1023px) {
   .bar {
     display: flex;
-    position: fixed;
+    position: sticky;
     bottom: 0;
-    left: 0;
-    right: 0;
+    margin-top: auto;
+    flex: none;
     z-index: 50;
     min-height: 56px;
     padding-bottom: env(safe-area-inset-bottom);
-    background: color-mix(in srgb, var(--surface) 80%, transparent);
-    backdrop-filter: blur(16px);
+    background: var(--surface);
     border-top: 1px solid var(--border-default);
     justify-content: space-around;
     align-items: stretch;
