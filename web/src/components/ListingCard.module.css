@@ -285,6 +285,11 @@
 }
 
 @media (max-width: 640px) {
+  .favBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .list {
     flex-direction: column;
   }
@@ -425,6 +430,19 @@
 
 .favActive:active {
   animation: favPop 240ms ease;
+}
+
+.favBusy {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.favBusy span {
+  animation: favSpin 700ms linear infinite;
+}
+
+@keyframes favSpin {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes favPop {

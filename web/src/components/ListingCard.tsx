@@ -26,7 +26,7 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
       return Boolean(cfg?.endpoint && cfg?.model);
     } catch { return false; }
   })();
-  const { isSaved, toggle } = useFavorites();
+  const { isSaved, isPending, toggle } = useFavorites();
 
   useEffect(() => {
     if (!similarOpen) return;
@@ -37,6 +37,7 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
     return () => document.removeEventListener('mousedown', handler);
   }, [similarOpen]);
   const favorited = isSaved(listing.id);
+  const savingPending = isPending(listing.id);
   const accent = sourceAccent(listing.source);
   const showImage = listing.imageUrl && !imgError;
   const converted = listing.marketPrice != null && listing.marketCurrency;
@@ -80,16 +81,18 @@ export function ListingCard({ listing, view, sourceLabel, sourceMode, imageSearc
           </div>
           <button
             type="button"
-            className={`${styles.favBtn} ${favorited ? styles.favActive : ''}`}
+            className={`${styles.favBtn} ${favorited ? styles.favActive : ''} ${savingPending ? styles.favBusy : ''}`}
             aria-label={favorited ? 'Remove from saved' : 'Save listing'}
             aria-pressed={favorited}
+            aria-busy={savingPending}
             title={favorited ? 'Remove from saved' : 'Save listing'}
+            disabled={savingPending}
             onClick={async (e) => {
               e.stopPropagation();
               await toggle(listing);
             }}
           >
-            <Icon name={favorited ? 'favorite' : 'favorite_border'} size={20} />
+            <Icon name={savingPending ? 'progress_activity' : favorited ? 'favorite' : 'favorite_border'} size={20} />
           </button>
         </div>
         <button

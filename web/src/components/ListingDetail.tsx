@@ -75,11 +75,13 @@ export function ListingDetail({
   sourceLabelFor,
   onBack,
   onOpenCompare,
+  backLabel = 'Back to results',
 }: {
   listing: NormalizedListing;
   sourceLabelFor: (source: string) => string;
   onBack: () => void;
   onOpenCompare: () => void;
+  backLabel?: string;
 }) {
   const gallery = useMemo(
     () => (listing.images?.length ? listing.images : listing.imageUrl ? [listing.imageUrl] : []),
@@ -88,8 +90,10 @@ export function ListingDetail({
   const [imgError, setImgError] = useState(false);
   const [activeImage, setActiveImage] = useState<string | null>(gallery[0] ?? null);
   const [history, setHistory] = useState<PriceHistoryResponse | null>(null);
-  const { isSaved, toggle } = useFavorites();
+  const { isSaved, isPending, toggle } = useFavorites();
   const saved = isSaved(listing.id);
+  const savingPending = isPending(listing.id);
+  const hasListingUrl = Boolean(listing.listingUrl && listing.listingUrl !== '#');
 
   useEffect(() => {
     setImgError(false);
@@ -160,7 +164,7 @@ export function ListingDetail({
     <div className={styles.page}>
       <div className={styles.bar}>
         <button type="button" className={styles.back} onClick={onBack}>
-          <Icon name="arrow_back" size={16} /> Back to results
+          <Icon name="arrow_back" size={16} /> {backLabel}
         </button>
         <span className={styles.idChip}>ID: {listing.id}</span>
         {listing.publishedAt && <span className={styles.discovered}>Posted {timeAgo(listing.publishedAt)}</span>}
@@ -169,15 +173,19 @@ export function ListingDetail({
             type="button"
             className={`${styles.barBtn} ${saved ? styles.saved : ''}`}
             aria-pressed={saved}
+            aria-busy={savingPending}
+            disabled={savingPending}
             title={saved ? 'Remove from saved' : 'Save listing'}
             onClick={() => void toggle(listing)}
           >
-            <Icon name={saved ? 'favorite' : 'favorite_border'} size={16} />
-            {saved ? 'Saved' : 'Save'}
+            <Icon name={savingPending ? 'progress_activity' : saved ? 'favorite' : 'favorite_border'} size={16} />
+            {savingPending ? 'Saving…' : saved ? 'Saved' : 'Save'}
           </button>
-          <a className={styles.barBtn} href={listing.listingUrl} target="_blank" rel="noopener noreferrer">
-            <Icon name="open_in_new" size={16} /> Open listing
-          </a>
+          {hasListingUrl && (
+            <a className={styles.barBtn} href={listing.listingUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="open_in_new" size={16} /> Open listing
+            </a>
+          )}
         </div>
       </div>
 
@@ -261,9 +269,13 @@ export function ListingDetail({
                 Ends {new Date(listing.endsAt).toLocaleString()}
               </span>
             )}
-            <a className={styles.priceCta} href={listing.listingUrl} target="_blank" rel="noopener noreferrer">
-              Open on {sourceLabelFor(listing.source)} <Icon name="north_east" size={14} />
-            </a>
+            {hasListingUrl ? (
+              <a className={styles.priceCta} href={listing.listingUrl} target="_blank" rel="noopener noreferrer">
+                Open on {sourceLabelFor(listing.source)} <Icon name="north_east" size={14} />
+              </a>
+            ) : (
+              <span className={styles.priceCtaDisabled}>Original listing link unavailable</span>
+            )}
           </div>
 
           {listing.seller && (

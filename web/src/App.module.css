@@ -105,6 +105,17 @@
   display: inline-block;
 }
 
+.toastError {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border-default));
+  color: var(--error);
+}
+
+@media (max-width: 1023px) {
+  .aiToast {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }

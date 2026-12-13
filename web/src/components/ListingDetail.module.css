@@ -43,6 +43,19 @@
   color: var(--primary);
 }
 
+.barBtn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.barBtn[aria-busy='true'] span {
+  animation: detailSpin 700ms linear infinite;
+}
+
+@keyframes detailSpin {
+  to { transform: rotate(360deg); }
+}
+
 .idChip {
   padding: 4px 10px;
   border-radius: var(--r-full);
@@ -366,6 +379,18 @@
   background: var(--primary-fixed);
 }
 
+.priceCtaDisabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-default);
+  color: var(--outline);
+  font: var(--fs-label-md);
+}
+
 .duplicateBanner {
   padding: var(--space-md);
   border-radius: var(--r-lg);
@@ -550,5 +575,21 @@
   .barActions {
     width: 100%;
     margin-left: 0;
+  }
+
+  .barActions .barBtn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .back,
+  .barBtn {
+    min-height: 44px;
+  }
+
+  .idChip {
+    display: none;
   }
 }

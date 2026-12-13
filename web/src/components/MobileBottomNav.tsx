@@ -22,10 +22,7 @@ export function MobileBottomNav({
         const isActive =
           active === t.id ||
           active === t.path ||
-          (t.id === 'sources' && active.startsWith('/settings/sources')) ||
-          (t.id === 'settings' &&
-            active.startsWith('/settings') &&
-            !active.startsWith('/settings/sources'));
+          (t.id === 'settings' && active.startsWith('/settings'));
         return (
           <button
             key={t.id}

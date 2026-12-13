@@ -79,9 +79,24 @@ export default function App() {
   const [visibleCount, setVisibleCount] = useState(48);
   const [imageSearchTemplate, setImageSearchTemplate] = useState<string | null>(null);
   const [aiBusyId, setAiBusyId] = useState<string | null>(null);
+  const [favError, setFavError] = useState<string | null>(null);
   const { user, signOut } = useAuth();
 
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const message = (e as CustomEvent<string>).detail;
+      setFavError(typeof message === 'string' && message ? message : 'Could not update saved items.');
+    };
+    window.addEventListener('fundstueck:favorite-error', handler);
+    return () => window.removeEventListener('fundstueck:favorite-error', handler);
+  }, []);
+
+  useEffect(() => {
+    if (!favError) return;
+    const timer = window.setTimeout(() => setFavError(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [favError]);
   useEffect(() => {
     const apply = () => {
       try {
@@ -539,15 +554,24 @@ export default function App() {
           <span className={styles.aiSpinner} /> Finding similar image…
         </div>
       )}
+      {favError && (
+        <div className={`${styles.aiToast} ${styles.toastError}`} role="alert">
+          <Icon name="error" size={16} /> {favError}
+        </div>
+      )}
       <div className={styles.content}>
         {isSources ? (
           <SourcesPage onNavigate={navigate} />
         ) : isSettings ? (
           <SettingsPage onNavigate={navigate} />
         ) : isSaved ? (
-          <SavedPage imageSearchTemplate={imageSearchTemplate} onAiSimilar={runAiSimilar} />
+          <SavedPage
+            imageSearchTemplate={imageSearchTemplate}
+            onAiSimilar={runAiSimilar}
+            onNavigate={navigate}
+          />
         ) : isDeals ? (
-          <DealRadarPage />
+          <DealRadarPage onNavigate={navigate} />
         ) : isAlerts ? (
           <AlertsPage />
         ) : (

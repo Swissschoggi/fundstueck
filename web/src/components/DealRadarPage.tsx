@@ -1,12 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DealRecord, NormalizedListing } from '../lib/types';
 import { formatChf, timeAgo } from '../lib/format';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { Icon } from './Icon';
 import { ListingDetail } from './ListingDetail';
+import { ListingComparison } from './ListingComparison';
 import styles from './DealRadarPage.module.css';
 
 type Status = 'loading' | 'success' | 'error';
+type SortMode = 'biggest' | 'newest' | 'cheapest';
+
+const SORT_LABELS: Record<SortMode, string> = {
+  biggest: 'Biggest drop',
+  newest: 'Newest',
+  cheapest: 'Lowest price',
+};
 
 function dealToListing(d: DealRecord): NormalizedListing {
   return {
@@ -26,10 +34,27 @@ function dealToListing(d: DealRecord): NormalizedListing {
   };
 }
 
+function sortDeals(deals: DealRecord[], mode: SortMode): DealRecord[] {
+  const copy = [...deals];
+  switch (mode) {
+    case 'newest':
+      copy.sort((a, b) => Date.parse(b.detected_at) - Date.parse(a.detected_at));
+      break;
+    case 'cheapest':
+      copy.sort((a, b) => a.new_price - b.new_price);
+      break;
+    default:
+      copy.sort((a, b) => b.drop_pct - a.drop_pct);
+      break;
+  }
+  return copy;
+}
+
 function DealCard({ deal, onOpenDetails }: { deal: DealRecord; onOpenDetails: (l: NormalizedListing) => void }) {
-  const { isSaved, toggle } = useFavorites();
+  const { isSaved, isPending, toggle } = useFavorites();
   const listing = dealToListing(deal);
   const saved = isSaved(listing.id);
+  const savingPending = isPending(listing.id);
 
   return (
     <div className={styles.card}>
@@ -57,7 +82,7 @@ function DealCard({ deal, onOpenDetails }: { deal: DealRecord; onOpenDetails: (l
           <div className={styles.prices}>
             <span className={styles.old}>{formatChf(deal.old_price, deal.currency)}</span>
             <span className={styles.new}>{formatChf(deal.new_price, deal.currency)}</span>
-            <span className={styles.detected}>· {timeAgo(deal.detected_at)}</span>
+            <span className={styles.detected}>{timeAgo(deal.detected_at)}</span>
           </div>
         </div>
       </button>
@@ -66,12 +91,14 @@ function DealCard({ deal, onOpenDetails }: { deal: DealRecord; onOpenDetails: (l
           type="button"
           className={`${styles.saveBtn} ${saved ? styles.saveBtnActive : ''}`}
           aria-pressed={saved}
+          aria-busy={savingPending}
           aria-label={saved ? 'Remove from saved' : 'Save this deal'}
           title={saved ? 'Remove from saved' : 'Save this deal'}
+          disabled={savingPending}
           onClick={() => void toggle(listing)}
         >
-          <Icon name={saved ? 'favorite' : 'favorite_border'} size={16} />
-          {saved ? 'Saved' : 'Save'}
+          <Icon name={savingPending ? 'progress_activity' : saved ? 'favorite' : 'favorite_border'} size={16} />
+          {savingPending ? 'Saving…' : saved ? 'Saved' : 'Save'}
         </button>
         {deal.listing_url ? (
           <a href={deal.listing_url} target="_blank" rel="noreferrer" className={styles.link}>
@@ -85,10 +112,12 @@ function DealCard({ deal, onOpenDetails }: { deal: DealRecord; onOpenDetails: (l
   );
 }
 
-export function DealRadarPage() {
+export function DealRadarPage({ onNavigate }: { onNavigate?: (to: string) => void }) {
   const [deals, setDeals] = useState<DealRecord[]>([]);
   const [status, setStatus] = useState<Status>('loading');
+  const [sort, setSort] = useState<SortMode>('biggest');
   const [detail, setDetail] = useState<NormalizedListing | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const load = useCallback(() => {
     setStatus('loading');
@@ -111,15 +140,25 @@ export function DealRadarPage() {
     load();
   }, [load]);
 
+  const sorted = useMemo(() => sortDeals(deals, sort), [deals, sort]);
+
   if (detail) {
     return (
       <div className={styles.page}>
         <ListingDetail
           listing={detail}
           sourceLabelFor={(s) => s}
-          onBack={() => setDetail(null)}
-          onOpenCompare={() => {}}
+          backLabel="Back to Deal Radar"
+          onBack={() => { setDetail(null); setCompareOpen(false); }}
+          onOpenCompare={() => setCompareOpen(true)}
         />
+        {compareOpen && (
+          <ListingComparison
+            listing={detail}
+            sourceLabelFor={(s) => s}
+            onClose={() => setCompareOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -128,15 +167,22 @@ export function DealRadarPage() {
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.headerTop}>
-          <div>
+          <div className={styles.headerText}>
             <h1 className={styles.title}>Deal Radar</h1>
             <p className={styles.sub}>
               Price drops on listings your searches have seen before. These are asking-price changes
               observed by Fundstück over time, not verified market value or sale prices.
             </p>
           </div>
-          <button type="button" className={styles.refresh} onClick={load} title="Refresh">
-            <Icon name="refresh" size={16} /> Refresh
+          <button
+            type="button"
+            className={styles.refresh}
+            onClick={load}
+            disabled={status === 'loading'}
+            title="Refresh"
+          >
+            <Icon name={status === 'loading' ? 'progress_activity' : 'refresh'} size={16} />
+            {status === 'loading' ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
       </header>
@@ -166,15 +212,40 @@ export function DealRadarPage() {
             Deal Radar watches prices on listings that turn up in your searches. Search for
             something you're tracking, and come back later to see if its price has moved.
           </p>
+          {onNavigate && (
+            <button type="button" className={styles.retry} onClick={() => onNavigate('/')}>
+              Start a search
+            </button>
+          )}
         </div>
       )}
 
       {status === 'success' && deals.length > 0 && (
-        <div className={styles.list}>
-          {deals.map((d) => (
-            <DealCard key={`${d.source}:${d.listing_id}`} deal={d} onOpenDetails={setDetail} />
-          ))}
-        </div>
+        <>
+          <div className={styles.toolbar}>
+            <span className={styles.count}>
+              {deals.length} {deals.length === 1 ? 'price drop' : 'price drops'}
+            </span>
+            <label className={styles.sortWrap}>
+              <Icon name="sort" size={16} />
+              <span className={styles.srOnly}>Sort deals</span>
+              <select
+                className={styles.sort}
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortMode)}
+              >
+                {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                  <option key={mode} value={mode}>{SORT_LABELS[mode]}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className={styles.list}>
+            {sorted.map((d) => (
+              <DealCard key={`${d.source}:${d.listing_id}`} deal={d} onOpenDetails={setDetail} />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

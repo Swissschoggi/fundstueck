@@ -7,7 +7,15 @@ import { ListingComparison } from './ListingComparison';
 import { Icon } from './Icon';
 import styles from './SavedPage.module.css';
 
-export function SavedPage({ imageSearchTemplate, onAiSimilar }: { imageSearchTemplate?: string | null; onAiSimilar?: (listing: NormalizedListing) => void }) {
+export function SavedPage({
+  imageSearchTemplate,
+  onAiSimilar,
+  onNavigate,
+}: {
+  imageSearchTemplate?: string | null;
+  onAiSimilar?: (listing: NormalizedListing) => void;
+  onNavigate?: (to: string) => void;
+}) {
   const { favorites } = useFavorites();
   const [detail, setDetail] = useState<NormalizedListing | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -37,6 +45,7 @@ export function SavedPage({ imageSearchTemplate, onAiSimilar }: { imageSearchTem
         <ListingDetail
           listing={activeDetail}
           sourceLabelFor={(s) => s}
+          backLabel="Back to saved"
           onBack={() => { setDetail(null); setCompareOpen(false); }}
           onOpenCompare={() => setCompareOpen(true)}
         />
@@ -53,26 +62,48 @@ export function SavedPage({ imageSearchTemplate, onAiSimilar }: { imageSearchTem
 
   if (items.length === 0) {
     return (
-      <div className={styles.empty}>
-        <Icon name="bookmark" size={32} />
-        <p>No saved listings yet. Tap the heart on a listing to save it.</p>
+      <div className={styles.page}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>Saved items</h1>
+          <p className={styles.sub}>Everything you've hearted, in one place.</p>
+        </header>
+        <div className={styles.empty}>
+          <Icon name="bookmark" size={32} />
+          <p>No saved listings yet. Tap the heart on a listing to save it.</p>
+          {onNavigate && (
+            <button type="button" className={styles.cta} onClick={() => onNavigate('/')}>
+              Browse listings
+            </button>
+          )}
+        </div>
       </div>
     );
   }
+
   return (
-    <div className={styles.grid}>
-      {items.map((l) => (
-        <ListingCard
-          key={l.id}
-          listing={l}
-          view="grid"
-          sourceLabel={l.source}
-          sourceMode="live"
-          imageSearchTemplate={imageSearchTemplate}
-          onAiSimilar={onAiSimilar}
-          onOpenDetails={(listing) => setDetail(listing)}
-        />
-      ))}
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.title}>Saved items</h1>
+          <p className={styles.sub}>
+            {items.length} {items.length === 1 ? 'listing' : 'listings'} saved for later.
+          </p>
+        </div>
+      </header>
+      <div className={styles.grid}>
+        {items.map((l) => (
+          <ListingCard
+            key={l.id}
+            listing={l}
+            view="grid"
+            sourceLabel={l.source}
+            sourceMode="live"
+            imageSearchTemplate={imageSearchTemplate}
+            onAiSimilar={onAiSimilar}
+            onOpenDetails={(listing) => setDetail(listing)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
