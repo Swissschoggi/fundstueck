@@ -5,7 +5,9 @@ import {
   fetchSearch,
   fetchSetup,
   fetchSources,
+  recordDiscoverSearch,
 } from './lib/api';
+import { getDeviceId } from './lib/device';
 import type {
   MarketInfo,
   NormalizedListing,
@@ -28,6 +30,7 @@ import { ListingDetail } from './components/ListingDetail';
 import { ListingComparison } from './components/ListingComparison';
 import { SettingsPage } from './components/SettingsPage';
 import { SavedPage } from './components/SavedPage';
+import { DiscoverPage } from './components/DiscoverPage';
 import { DealRadarPage } from './components/DealRadarPage';
 import { AlertsPage } from './components/AlertsPage';
 import { SourcesPage } from './components/SourcesPage';
@@ -334,10 +337,11 @@ export default function App() {
       const next = [q, ...prev.filter((x: string) => x !== q)].slice(0, 8);
       localStorage.setItem('fundstueck:recent', JSON.stringify(next));
     } catch { /* ignore */ }
+    void recordDiscoverSearch(getDeviceId(), q, market).catch(() => {});
     setQuery(q);
     setNonce((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [input]);
+  }, [input, market]);
 
   const runAiSimilar = useCallback(async (listing: { title: string; imageUrl?: string | null; id?: string }) => {
     setAiBusyId(listing.id ?? null);
@@ -455,6 +459,7 @@ export default function App() {
   const isSources = path.startsWith('/settings/sources');
   const isSettings = path.startsWith('/settings');
   const isSaved = path === '/saved';
+  const isDiscover = path === '/discover';
   const isDeals = path === '/deals' || path === '/deal-radar';
   const isAlerts = path === '/alerts';
   const currentMarket = markets.find((m) => m.code === market);
@@ -564,6 +569,13 @@ export default function App() {
           <SourcesPage onNavigate={navigate} />
         ) : isSettings ? (
           <SettingsPage onNavigate={navigate} />
+        ) : isDiscover ? (
+          <DiscoverPage
+            market={market}
+            imageSearchTemplate={imageSearchTemplate}
+            onAiSimilar={runAiSimilar}
+            onNavigate={navigate}
+          />
         ) : isSaved ? (
           <SavedPage
             imageSearchTemplate={imageSearchTemplate}

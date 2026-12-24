@@ -5,6 +5,7 @@ import type { ServerConfig } from './config.js';
 import { apiRouter, validationErrorHandler } from './api/router.js';
 import { initRegistry } from './core/registry.js';
 import { initAlerts, startAlertScheduler } from './core/alerts.js';
+import { initDiscovery } from './core/discovery.js';
 import { startSavedWatchScheduler } from './core/saved-watch.js';
 import { rateLimitMiddleware } from './core/rate-limit.js';
 
@@ -37,10 +38,12 @@ export async function createApp(cfg: ServerConfig): Promise<express.Express> {
   // so an unauthenticated caller could otherwise turn this server into a
   // scraping amplifier and get its IP banned upstream.
   app.use('/api/search', rateLimitMiddleware({ scope: 'search', limit: 30, windowMs: 60_000 }));
+  app.use('/api/discover', rateLimitMiddleware({ scope: 'discover', limit: 60, windowMs: 60_000 }));
   app.use('/api', rateLimitMiddleware({ scope: 'api', limit: 300, windowMs: 60_000 }));
 
   await initRegistry(cfg);
   await initAlerts(cfg);
+  await initDiscovery(cfg);
   startAlertScheduler(cfg.alertsPollMs);
   startSavedWatchScheduler(cfg);
 

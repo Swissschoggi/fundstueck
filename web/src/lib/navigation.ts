@@ -8,6 +8,7 @@ export interface NavItem {
 
 export const PRIMARY_NAV: NavItem[] = [
   { id: 'search', label: 'Search', icon: 'search', path: '/' },
+  { id: 'discover', label: 'Discover', icon: 'explore', path: '/discover' },
   { id: 'saved', label: 'Saved items', icon: 'bookmark', path: '/saved' },
   { id: 'deals', label: 'Deal radar', icon: 'monitoring', path: '/deals' },
   { id: 'alerts', label: 'Alerts', icon: 'notifications', path: '/alerts' },

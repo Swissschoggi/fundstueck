@@ -21,6 +21,7 @@ import type {
   NotifyChannel,
   EngineSettings,
   PriceHistoryResponse,
+  DiscoverResponse,
 } from './types';
 
 export interface SearchParams {
@@ -71,6 +72,60 @@ export async function fetchSearch(params: SearchParams, signal?: AbortSignal): P
     throw new ApiError(message, res.status, code);
   }
   return (await res.json()) as SearchResponse;
+}
+
+export async function fetchDiscover(
+  device: string,
+  market?: string,
+  signal?: AbortSignal,
+): Promise<DiscoverResponse> {
+  const url = new URL('/api/discover', window.location.origin);
+  url.searchParams.set('device', device);
+  if (market) url.searchParams.set('market', market);
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'include', signal });
+  if (!res.ok) {
+    let message = `Discovery failed (HTTP ${res.status})`;
+    let code: string | undefined;
+    try {
+      const body = await res.json();
+      if (body?.error?.message) message = body.error.message;
+      if (typeof body?.error?.code === 'string') code = body.error.code;
+    } catch {
+      /* keep default message */
+    }
+    throw new ApiError(message, res.status, code);
+  }
+  return (await res.json()) as DiscoverResponse;
+}
+
+export async function recordDiscoverSearch(device: string, query: string, market: string): Promise<void> {
+  const res = await fetch('/api/discover/searches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ device, query, market }),
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+}
+
+export async function hideDiscoverListing(device: string, listingId: string): Promise<void> {
+  const res = await fetch('/api/discover/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ device, listingId }),
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+}
+
+export async function resetDiscover(device: string): Promise<void> {
+  const res = await fetch('/api/discover/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ device }),
+  });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
 }
 
 export async function fetchSources(market?: string): Promise<AdapterInfo[]> {

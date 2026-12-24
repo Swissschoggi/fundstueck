@@ -16,6 +16,7 @@ import { getUserPrefs, migratePrefs, purgePrefs, setSourceEnabledForOwner } from
 import { migrateAlerts, purgeAlerts } from '../core/alerts.js';
 import type { StoredFavorite } from '../core/favorites.js';
 import { rateLimitMiddleware } from '../core/rate-limit.js';
+import { migrateDiscovery, purgeDiscovery } from '../core/discovery.js';
 
 const SESSION_COOKIE = 'fundstueck_session';
 const SESSION_MAX_AGE_SEC = 30 * 24 * 3600;
@@ -63,6 +64,7 @@ async function adoptDeviceData(userId: string, device: unknown): Promise<void> {
   await migrateFavorites(d, toKey);
   await migratePrefs(d, toKey);
   await migrateAlerts(d, toKey);
+  await migrateDiscovery(d, toKey);
 }
 
 /**
@@ -199,6 +201,7 @@ export function mountAuthRoutes(router: Router, cfg: ServerConfig): void {
     await purgeFavorites(`user:${user.id}`);
     await purgePrefs(`user:${user.id}`);
     await purgeAlerts(`user:${user.id}`);
+    await purgeDiscovery(`user:${user.id}`);
     clearSessionCookie(res);
     res.json({ ok: true });
   });

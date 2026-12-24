@@ -50,6 +50,12 @@ export interface SearchResponse {
   listings: NormalizedListing[]; sources: SourceStatus[];
   normalizedQuery?: string; marketCurrency?: string; rawTotal?: number; dedupedTotal?: number; duplicatesRemoved?: number;
 }
+export interface DiscoverResponse extends SearchResponse {
+  personalized: boolean;
+  interests: string[];
+  reasons: Record<string, string>;
+  mode: 'personalized' | 'cold-start';
+}
 export interface SourceInfo {
   source: string; label: string; mode: 'live' | 'sample'; enabled: boolean; disabledReason: string | null;
   /** Whether THIS person's searches use the source (operator state AND their own switch). */

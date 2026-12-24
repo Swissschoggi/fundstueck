@@ -31,6 +31,7 @@ import { REGION_PACKS } from '../core/regions.js';
 import { recentEvents } from '../core/events.js';
 import { mountAuthRoutes, operatorGuard, ownerKeyFor } from './auth-routes.js';
 import { mountAlertRoutes } from './alert-routes.js';
+import { mountDiscoveryRoutes } from './discovery-routes.js';
 import { getUserPrefs } from '../core/user-prefs.js';
 import { findMarket, MARKETS } from '../core/markets.js';
 import { parseSearchParams, runSearch, ValidationError } from '../core/search.js';
@@ -589,6 +590,7 @@ export function apiRouter(cfg: ServerConfig): Router {
 
   mountAuthRoutes(router, cfg);
   mountAlertRoutes(router, cfg);
+  mountDiscoveryRoutes(router, cfg);
 
   router.get('/image-search', (req, res) => {
     const imageUrl = typeof req.query.url === 'string' ? req.query.url : '';

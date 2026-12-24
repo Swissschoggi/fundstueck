@@ -5,6 +5,7 @@ import styles from './Sidebar.module.css';
 
 const NAV_ITEMS = [
   { id: 'search', label: 'Search', icon: 'search', path: '/', soon: false },
+  { id: 'discover', label: 'Discover', icon: 'explore', path: '/discover', soon: false },
   { id: 'saved', label: 'Saved items', icon: 'bookmark', path: '/saved', soon: false },
   { id: 'deals', label: 'Deal radar', icon: 'monitoring', path: '/deals', soon: false },
   { id: 'alerts', label: 'Alerts', icon: 'notifications', path: '/alerts', soon: false },
