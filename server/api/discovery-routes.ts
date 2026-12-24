@@ -119,7 +119,7 @@ export function mountDiscoveryRoutes(router: Router, _cfg: ServerConfig): void {
         res.status(400).json({ error: { code: 'INVALID_REQUEST', message: '"listingId" is required.' } });
         return;
       }
-      await hideDiscoveryListing(key, listingId);
+      await hideDiscoveryListing(key, listingId, str(body.title));
       res.json({ ok: true });
     } catch (err) {
       next(err);

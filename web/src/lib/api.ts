@@ -108,12 +108,12 @@ export async function recordDiscoverSearch(device: string, query: string, market
   if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
 }
 
-export async function hideDiscoverListing(device: string, listingId: string): Promise<void> {
+export async function hideDiscoverListing(device: string, listingId: string, title?: string): Promise<void> {
   const res = await fetch('/api/discover/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ device, listingId }),
+    body: JSON.stringify({ device, listingId, title }),
   });
   if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
 }

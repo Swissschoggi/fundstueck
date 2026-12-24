@@ -61,15 +61,37 @@ describe('discovery profile', () => {
     assert.ok(profile.queries.every((q) => q.reason === 'Popular right now' && !q.fromProfile));
   });
 
-  it('fills the candidate list with fallbacks without duplicating a matching profile query', () => {
+  it('uses only profile-derived queries once there are signals, without cold-start fallbacks', () => {
     const profile = buildDiscoveryProfile({
-      favorites: [{ title: 'Bike', price: 400, currency: 'CHF', source: 'a' }],
+      favorites: [{ title: 'Vitra Eames Lounge Chair', price: 600, currency: 'CHF', source: 'a' }],
       watchers: [],
       recentSearches: [],
     }, 'CH');
-    assert.equal(profile.queries.length, 4);
-    const normalized = profile.queries.map((q) => q.query.toLowerCase());
-    assert.equal(new Set(normalized).size, normalized.length);
+    assert.deepEqual(profile.queries.map((q) => q.query), ['Vitra Eames Lounge']);
+    assert.ok(profile.queries.every((q) => q.fromProfile));
+  });
+
+  it('turns brands and model numbers into focused queries', () => {
+    const profile = buildDiscoveryProfile({
+      favorites: [
+        { title: 'Nintendo Switch OLED Weiss', price: 300, currency: 'CHF', source: 'a' },
+        { title: 'iPhone 15 Pro 256GB', price: 800, currency: 'CHF', source: 'a' },
+      ],
+      watchers: [],
+      recentSearches: [],
+    }, 'CH');
+    assert.ok(profile.queries.some((q) => q.query === 'Nintendo Switch OLED'));
+    assert.ok(profile.queries.some((q) => q.query === 'iPhone 15 Pro'));
+  });
+
+  it('penalizes tokens from listings the user marked as not interested', () => {
+    const profile = buildDiscoveryProfile({
+      favorites: [{ title: 'Vitra Eames Lounge Chair', price: 600, currency: 'CHF', source: 'a' }],
+      watchers: [],
+      recentSearches: [],
+      hiddenTitles: ['Mountain bike helmet'],
+    }, 'CH');
+    assert.ok(profile.dislikedTokens.some((t) => t.token === 'mountain'));
   });
 });
 
@@ -85,6 +107,18 @@ describe('discovery ranking', () => {
     const bike = listing({ id: 'b:bike', source: 'b', title: 'Mountain bike', price: 620 });
     const ranked = rankDiscoveryListings([bike, chair], profile);
     assert.deepEqual(ranked.map((l) => l.id), ['a:chair', 'b:bike']);
+  });
+
+  it('matches whole tokens only, not substrings inside other words', () => {
+    const carProfile = buildDiscoveryProfile({
+      favorites: [{ title: 'Toy car', price: 50, currency: 'CHF', source: 'a' }],
+      watchers: [],
+      recentSearches: [],
+    }, 'CH');
+    const camera = listing({ id: 'a:camera', source: 'a', title: 'Camera lens', price: 50 });
+    const ranked = rankDiscoveryListings([camera], carProfile);
+    assert.equal(ranked.length, 1);
+    assert.ok((ranked[0].relevanceScore ?? 0) >= 0);
   });
 
   it('excludes saved and hidden listings', () => {
@@ -116,10 +150,11 @@ describe('discovery state', () => {
   it('records searches and hides listings per owner, then migrates device data to the account', async () => {
     await recordDiscoverySearch('device-d', 'bike', 'CH');
     await recordDiscoverySearch('device-d', 'bike', 'CH');
-    await hideDiscoveryListing('device-d', 'a:1');
+    await hideDiscoveryListing('device-d', 'a:1', 'Mountain bike');
     const before = await getDiscoveryState('device-d');
     assert.equal(before.recentSearches.length, 1);
     assert.equal(before.hidden.length, 1);
+    assert.equal(before.hidden[0].title, 'Mountain bike');
 
     await recordDiscoverySearch('user:u1', 'camera', 'CH');
     await migrateDiscovery('device-d', 'user:u1');

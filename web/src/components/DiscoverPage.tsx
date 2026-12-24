@@ -83,9 +83,9 @@ export function DiscoverPage({
   }, [deviceId, load]);
 
   const hide = useCallback(
-    (listingId: string) => {
+    (listingId: string, title?: string) => {
       setHidden((prev) => new Set(prev).add(listingId));
-      void hideDiscoverListing(deviceId, listingId).catch(() => {
+      void hideDiscoverListing(deviceId, listingId, title).catch(() => {
         setHidden((prev) => {
           const next = new Set(prev);
           next.delete(listingId);
@@ -209,7 +209,7 @@ export function DiscoverPage({
                     <button
                       type="button"
                       className={styles.hideBtn}
-                      onClick={() => hide(listing.id)}
+                      onClick={() => hide(listing.id, listing.title)}
                       title="Not interested"
                       aria-label="Not interested"
                     >

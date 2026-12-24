@@ -3,6 +3,7 @@ import { readState, writeState } from './storage.js';
 import { listFavorites, type StoredFavorite } from './favorites.js';
 import { listWatchers, type SearchWatcher } from './alerts.js';
 import { parseSearchParams, runSearch } from './search.js';
+import { inferBrand } from './enrichment.js';
 import type {
   MarketplaceAdapter,
   NormalizedListing,
@@ -29,7 +30,7 @@ const MAX_CACHE_ENTRIES = 200;
 
 export interface DiscoveryState {
   recentSearches: Array<{ query: string; market: string; at: string }>;
-  hidden: Array<{ id: string; at: string }>;
+  hidden: Array<{ id: string; title?: string; at: string }>;
 }
 
 interface DiscoveryStore {
@@ -110,13 +111,17 @@ export async function recordDiscoverySearch(
   await persist();
 }
 
-export async function hideDiscoveryListing(ownerKey: string, listingId: string): Promise<void> {
+export async function hideDiscoveryListing(
+  ownerKey: string,
+  listingId: string,
+  title?: string,
+): Promise<void> {
   await ensureLoaded();
   const id = listingId.trim();
   if (!id) return;
   const state = stateFor(ownerKey);
   state.hidden = [
-    { id, at: new Date().toISOString() },
+    { id, title: title?.trim().slice(0, 200) || undefined, at: new Date().toISOString() },
     ...state.hidden.filter((h) => h.id !== id),
   ].slice(0, MAX_HIDDEN);
   await persist();
@@ -171,12 +176,20 @@ const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'this', 'that', 'new', 'like', 'very', 'good', 'used',
   'top', 'mint', 'original', 'genuine', 'authentic', 'rare', 'sale', 'buy', 'price', 'chf', 'eur',
   'swiss', 'schweiz', 'switzerland', 'stk', 'stück', 'set', 'paar', 'inkl', 'inklusive', 'versand',
+  'abholung', 'barzahlung', 'paypal', 'beschreibung', 'zustand', 'condition', 'edition',
   'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'und', 'oder',
   'mit', 'ohne', 'für', 'von', 'zu', 'im', 'am', 'an', 'auf', 'aus', 'bei', 'sehr', 'gut', 'neu',
-  'gebraucht', 'occasion', 'nur', 'wie', 'als',
+  'neuwertig', 'brandneu', 'defekt', 'gebraucht', 'occasion', 'nur', 'wie', 'als', 'ovp',
   'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'ou', 'avec', 'sans', 'pour', 'très',
   'bon', 'neuf', 'tres',
   'il', 'lo', 'gli', 'una', 'con', 'senza', 'per', 'molto', 'buono', 'nuovo', 'usato', 'ottimo',
+  // colours, sizes and listing filler carry no taste signal
+  'schwarz', 'black', 'noir', 'nero', 'weiss', 'weiß', 'white', 'blanc', 'bianco', 'grau', 'grey',
+  'gray', 'gris', 'grigio', 'silber', 'silver', 'argent', 'argento', 'beige', 'sand', 'cream',
+  'creme', 'braun', 'brown', 'marron', 'marrone', 'blau', 'blue', 'bleu', 'blu', 'grün', 'gruen',
+  'green', 'vert', 'verde', 'rot', 'red', 'rouge', 'rosso', 'gelb', 'yellow', 'jaune', 'giallo',
+  'orange', 'rosa', 'pink', 'rose', 'lila', 'violett', 'purple', 'violet', 'gold', 'golden',
+  'graphit', 'graphite', 'xs', 'xl', 'xxl', 'stückzahl', 'gratis', 'günstig',
 ]);
 
 function normalizeWord(value: string): string {
@@ -191,16 +204,36 @@ export function discoveryTokens(value: string): string[] {
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !/^\d+$/.test(t) && !STOP_WORDS.has(t));
+    .filter(
+      (t) =>
+        t.length >= 2 &&
+        !STOP_WORDS.has(t) &&
+        !/^(19|20)\d{2}$/.test(t) &&
+        !(/^\d+$/.test(t) && t.length > 3),
+    );
 }
 
-function titleToQuery(title: string): string {
-  const words = title
+/** Short, high-signal search query derived from a favourite's or a search's text. */
+function queryFromText(text: string): string {
+  const rawWords = text
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
-    .filter((w) => w.length >= 2 && !STOP_WORDS.has(normalizeWord(w)));
-  return words.slice(0, 6).join(' ');
+    .filter((w) => w.length >= 2);
+  const words = rawWords.filter((w) => {
+    const norm = normalizeWord(w);
+    return !STOP_WORDS.has(norm) && !/^(19|20)\d{2}$/.test(norm);
+  });
+  if (words.length === 0) return '';
+  const brand = inferBrand(text);
+  if (brand) {
+    const brandTokens = new Set(discoveryTokens(brand));
+    const rest = words.filter((w) => !brandTokens.has(normalizeWord(w)));
+    const model = rest.filter((w) => /\d/.test(w));
+    const chosen = [...model, ...rest.filter((w) => !model.includes(w))].slice(0, model.length > 0 ? 1 : 2);
+    return [brand, ...chosen].join(' ');
+  }
+  return words.slice(0, 3).join(' ');
 }
 
 function truncate(value: string, max: number): string {
@@ -212,6 +245,7 @@ export interface DiscoverySignals {
   favorites: Array<Pick<StoredFavorite, 'title' | 'price' | 'currency' | 'source'>>;
   watchers: Array<Pick<SearchWatcher, 'label' | 'query' | 'enabled' | 'minPrice' | 'maxPrice' | 'sources'>>;
   recentSearches: Array<{ query: string; market?: string }>;
+  hiddenTitles?: string[];
 }
 
 export interface DiscoveryQuery {
@@ -223,6 +257,7 @@ export interface DiscoveryQuery {
 export interface DiscoveryProfile {
   hasSignals: boolean;
   tokens: Array<{ token: string; weight: number }>;
+  dislikedTokens: Array<{ token: string; weight: number }>;
   interests: string[];
   queries: DiscoveryQuery[];
   priceMid: number | null;
@@ -238,6 +273,12 @@ function median(values: number[]): number | null {
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
+function tokenSpecificity(token: string): number {
+  if (/\d/.test(token)) return 1.5;
+  if (token.length >= 6) return 1.25;
+  return 1;
+}
+
 export function buildDiscoveryProfile(
   signals: DiscoverySignals,
   market?: string,
@@ -247,16 +288,31 @@ export function buildDiscoveryProfile(
     for (const token of discoveryTokens(text)) {
       tokens.set(token, (tokens.get(token) ?? 0) + weight);
     }
+    // Brands are the strongest clue, so give their tokens an extra boost.
+    const brand = inferBrand(text);
+    if (brand) {
+      for (const token of discoveryTokens(brand)) {
+        tokens.set(token, (tokens.get(token) ?? 0) + weight * 2);
+      }
+    }
   };
+
+  const disliked = new Map<string, number>();
+  for (const title of signals.hiddenTitles ?? []) {
+    for (const token of discoveryTokens(title)) {
+      disliked.set(token, (disliked.get(token) ?? 0) + 1);
+    }
+  }
 
   const queries: DiscoveryQuery[] = [];
   const seenQueries = new Set<string>();
-  const addQuery = (query: string, reason: string, fromProfile: boolean) => {
+  const addQuery = (query: string, reason: string, fromProfile: boolean): boolean => {
     const cleaned = query.trim().slice(0, 200);
     const key = cleaned.toLowerCase();
-    if (!cleaned || seenQueries.has(key)) return;
+    if (!cleaned || seenQueries.has(key)) return false;
     seenQueries.add(key);
     queries.push({ query: cleaned, reason, fromProfile });
+    return true;
   };
 
   const interests: string[] = [];
@@ -270,45 +326,62 @@ export function buildDiscoveryProfile(
   };
 
   const enabledWatchers = signals.watchers.filter((w) => w.enabled !== false && w.query.trim());
-  for (const watcher of enabledWatchers) {
-    addTokens(watcher.query, 2);
-    const label = (watcher.label || watcher.query).trim();
-    addInterest(label);
-    addQuery(watcher.query, `From your alert “${truncate(label, 48)}”`, true);
-  }
-
   const recent = signals.recentSearches.filter(
     (r) => r.query.trim() && (!market || !r.market || r.market === market),
   );
-  for (const entry of recent) {
-    addTokens(entry.query, 1);
-  }
+  const recentFavorites = signals.favorites.slice(0, 40);
 
-  const recentReasons = [
-    ...signals.favorites.map((fav) => ({
-      query: titleToQuery(fav.title),
-      reason: `Because you saved “${truncate(fav.title, 48)}”`,
-    })),
-    ...recent.map((entry) => ({
-      query: titleToQuery(entry.query) || entry.query.trim(),
-      reason: `You searched “${truncate(entry.query, 48)}”`,
-    })),
-  ];
-  for (const item of recentReasons) {
-    addQuery(item.query, item.reason, true);
-  }
+  for (const watcher of enabledWatchers) addTokens(watcher.query, 2);
+  for (const entry of recent) addTokens(entry.query, 1);
 
   const sourceCounts: Record<string, number> = {};
   const favoritePrices: number[] = [];
-  for (const fav of signals.favorites) {
+  for (const fav of recentFavorites) {
     addTokens(fav.title, 3);
     if (fav.source) sourceCounts[fav.source] = (sourceCounts[fav.source] ?? 0) + 1;
     if (fav.price != null && Number.isFinite(fav.price) && fav.price > 0) {
       favoritePrices.push(fav.price);
     }
-    addInterest(titleToQuery(fav.title) || fav.title);
   }
-  for (const entry of recent) addInterest(entry.query.trim());
+
+  // Balance the candidate queries across signals: alerts are explicit, saved
+  // items are strong, recent searches are a weaker hint. Never let one large
+  // group crowd out the others.
+  const watcherItems = enabledWatchers.map((watcher) => ({
+    query: watcher.query.trim(),
+    reason: `From your alert “${truncate((watcher.label || watcher.query).trim(), 48)}”`,
+    interest: (watcher.label || watcher.query).trim(),
+  }));
+  const favoriteItems = recentFavorites
+    .map((fav) => ({
+      query: queryFromText(fav.title),
+      reason: `Because you saved “${truncate(fav.title, 48)}”`,
+      interest: queryFromText(fav.title) || fav.title,
+    }))
+    .filter((item) => item.query);
+  const recentItems = recent.map((entry) => ({
+    query: queryFromText(entry.query) || entry.query.trim(),
+    reason: `You searched “${truncate(entry.query, 48)}”`,
+    interest: entry.query.trim(),
+  }));
+
+  for (const watcher of watcherItems) addInterest(watcher.interest);
+  for (const fav of favoriteItems) addInterest(fav.interest);
+  for (const entry of recentItems) addInterest(entry.interest);
+
+  const addGroup = (items: typeof watcherItems, limit: number) => {
+    let added = 0;
+    for (const item of items) {
+      if (added >= limit || queries.length >= MAX_QUERIES) break;
+      if (addQuery(item.query, item.reason, true)) added++;
+    }
+  };
+  addGroup(watcherItems, 2);
+  addGroup(favoriteItems, 2);
+  addGroup(recentItems, 1);
+  addGroup(watcherItems.slice(2), MAX_QUERIES - queries.length);
+  addGroup(favoriteItems.slice(2), MAX_QUERIES - queries.length);
+  addGroup(recentItems.slice(1), MAX_QUERIES - queries.length);
 
   let priceMid = median(favoritePrices);
   if (priceMid == null) {
@@ -322,25 +395,29 @@ export function buildDiscoveryProfile(
     priceMid = median(watcherMids);
   }
 
-  const profileQueries = queries.filter((q) => q.fromProfile);
-  for (const fallback of DEFAULT_DISCOVERY_QUERIES) {
-    if (profileQueries.length + queries.filter((q) => !q.fromProfile).length >= MAX_QUERIES) break;
-    addQuery(fallback, 'Popular right now', false);
-  }
-  while (queries.length < MAX_QUERIES) {
-    const fallback = DEFAULT_DISCOVERY_QUERIES.find(
-      (q) => !seenQueries.has(q.toLowerCase()),
-    );
-    if (!fallback) break;
-    addQuery(fallback, 'Popular right now', false);
-  }
-
   const hasSignals =
-    signals.favorites.length > 0 || enabledWatchers.length > 0 || recent.length > 0;
+    signals.favorites.length > 0 ||
+    enabledWatchers.length > 0 ||
+    recent.length > 0 ||
+    (signals.hiddenTitles?.length ?? 0) > 0;
+
+  // Fallbacks are for cold start only. Mixing "bike" into a feed built from a
+  // single saved chair made discovery feel random, so a profile with signals
+  // uses only its own queries.
+  if (hasSignals && queries.length === 0) {
+    addQuery(DEFAULT_DISCOVERY_QUERIES[0], 'Popular right now', false);
+  } else if (!hasSignals) {
+    for (const fallback of DEFAULT_DISCOVERY_QUERIES) {
+      addQuery(fallback, 'Popular right now', false);
+    }
+  }
 
   return {
     hasSignals,
     tokens: [...tokens.entries()]
+      .map(([token, weight]) => ({ token, weight }))
+      .sort((a, b) => b.weight - a.weight || a.token.localeCompare(b.token)),
+    dislikedTokens: [...disliked.entries()]
       .map(([token, weight]) => ({ token, weight }))
       .sort((a, b) => b.weight - a.weight || a.token.localeCompare(b.token)),
     interests: interests.slice(0, 6),
@@ -356,6 +433,11 @@ function listingTitleTokens(listing: NormalizedListing): Set<string> {
   return new Set(discoveryTokens(`${listing.title} ${listing.brand ?? ''} ${listing.category ?? ''}`));
 }
 
+function listingBodyTokens(listing: NormalizedListing): Set<string> {
+  const attrs = listing.attributes ? Object.values(listing.attributes).join(' ') : '';
+  return new Set(discoveryTokens(`${listing.description ?? ''} ${attrs}`));
+}
+
 function jaccard(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let intersection = 0;
@@ -363,18 +445,24 @@ function jaccard(a: Set<string>, b: Set<string>): number {
   return intersection / (a.size + b.size - intersection);
 }
 
-function scoreListing(listing: NormalizedListing, profile: DiscoveryProfile, titleTokens: Set<string>): number {
+function scoreListing(
+  listing: NormalizedListing,
+  profile: DiscoveryProfile,
+  titleTokens: Set<string>,
+  bodyTokens: Set<string>,
+): number {
   let score = 0;
-  const titleNorm = normalizeWord(listing.title);
-  const extraNorm = normalizeWord(
-    `${listing.brand ?? ''} ${listing.category ?? ''} ${listing.description ?? ''}`,
-  );
   for (const { token, weight } of profile.tokens) {
-    if (titleTokens.has(token) || titleNorm.includes(token)) {
-      score += Math.min(8, weight) * 2;
-    } else if (extraNorm.includes(token)) {
-      score += Math.min(8, weight) * 0.5;
+    const specificity = tokenSpecificity(token);
+    if (titleTokens.has(token)) {
+      score += Math.min(10, weight) * 2 * specificity;
+    } else if (bodyTokens.has(token)) {
+      score += Math.min(10, weight) * 0.4 * specificity;
     }
+  }
+  for (const { token, weight } of profile.dislikedTokens) {
+    if (titleTokens.has(token)) score -= Math.min(6, weight) * 2;
+    else if (bodyTokens.has(token)) score -= Math.min(6, weight) * 0.5;
   }
 
   const price = listing.marketPrice ?? listing.price;
@@ -413,7 +501,11 @@ export function rankDiscoveryListings(
     if (!listing.id || excludedIds.has(listing.id) || seen.has(listing.id)) continue;
     seen.add(listing.id);
     const tokens = listingTitleTokens(listing);
-    scored.push({ listing, score: scoreListing(listing, profile, tokens), tokens });
+    scored.push({
+      listing,
+      score: scoreListing(listing, profile, tokens, listingBodyTokens(listing)),
+      tokens,
+    });
   }
   scored.sort((a, b) => b.score - a.score || a.listing.id.localeCompare(b.listing.id));
 
@@ -428,12 +520,12 @@ export function rankDiscoveryListings(
     let bestValue = -Infinity;
     for (let i = 0; i < remaining.length; i++) {
       const candidate = remaining[i];
-      const sourcePenalty = (sourceCounts.get(candidate.listing.source) ?? 0) * 2.5;
+      const sourcePenalty = (sourceCounts.get(candidate.listing.source) ?? 0) * 3;
       let maxSimilarity = 0;
       for (const tokens of selectedTokens) {
         maxSimilarity = Math.max(maxSimilarity, jaccard(candidate.tokens, tokens));
       }
-      const value = candidate.score - sourcePenalty - maxSimilarity * 14;
+      const value = candidate.score - sourcePenalty - maxSimilarity * 15;
       if (value > bestValue) {
         bestValue = value;
         bestIndex = i;
@@ -521,7 +613,12 @@ export async function runDiscovery(
   const favorites = listFavorites(params.ownerKey);
   const watchers = await listWatchers(params.ownerKey);
   const profile = buildDiscoveryProfile(
-    { favorites, watchers, recentSearches: state.recentSearches },
+    {
+      favorites,
+      watchers,
+      recentSearches: state.recentSearches,
+      hiddenTitles: state.hidden.map((h) => h.title).filter((t): t is string => Boolean(t)),
+    },
     params.market,
   );
 
